@@ -145,6 +145,11 @@ def _core_fields(mode: str):
 # no connect timeout of its own and its page methods' `timeout` option does
 # not cover a browser that has stopped answering at all.
 DEFAULT_OP_TIMEOUT = 120
+# A page read (content, a selector count) is quick; past this the browser
+# is asked whether it is still there. Measured 2026-11-27: with the browser
+# killed between calls, page.content() did not settle, and every read would
+# have spent the whole DEFAULT_OP_TIMEOUT.
+READ_TIMEOUT_S = 15
 CONNECT_TIMEOUT = 30
 
 
@@ -254,6 +259,9 @@ class PageOutcome:
     products: List = field(default_factory=list)
     blocked_by: Optional[str] = None
     load_failed: bool = False
+    # The browser went away under this page (page_flow.browser_gone): a
+    # transport failure, so `load_failed` is set too.
+    browser_closed: bool = False
     # The target's 5xx status when the page ended as a server error after
     # its retries (see page_flow.target_server_error). Not ok: no content.
     server_error: Optional[int] = None
@@ -474,19 +482,42 @@ class _Session:
 # ---------------------------------------------------------------------------
 # Only "how to ask this driver" lives here; every decision about what to do
 # with the answer is in page_flow.py so all three engines make it the same way.
+def _connected(session) -> bool:
+    conn = getattr(getattr(session, "browser", None), "_connection", None)
+    return bool(getattr(conn, "_connected", True))
+
+
+def _browser_closed_check(session, exc) -> None:
+    """Raise page_flow.BrowserClosed when `exc` (from a page read) means the
+    browser is gone rather than that the page is busy. pyppeteer says so
+    with "Session closed", or only by its connection dropping."""
+    if page_flow.browser_gone(exc) or not _connected(session):
+        raise page_flow.BrowserClosed(
+            "%s: %s" % (
+                type(exc).__name__,
+                _mask_credentials(str(exc)).splitlines()[0][:200] if str(exc) else "")
+        ) from None
+
+
 def _driver(session):
     bridge, page = session.bridge, session.page
 
     def count(selector):
-        return len(bridge.run(page.querySelectorAll(selector)))
+        try:
+            return len(bridge.run(page.querySelectorAll(selector),
+                                  timeout=READ_TIMEOUT_S))
+        except Exception as e:  # noqa: BLE001
+            _browser_closed_check(session, e)
+            raise
 
     def sleep(ms):
         time.sleep(ms / 1000.0)
 
     def content():
         try:
-            return bridge.run(page.content())
+            return bridge.run(page.content(), timeout=READ_TIMEOUT_S)
         except Exception as e:  # noqa: BLE001
+            _browser_closed_check(session, e)
             # A URL canonicalisation can navigate, so a snapshot can land
             # exactly on the document swap. None tells the caller to skip a
             # check rather than fail the run.
@@ -735,7 +766,24 @@ def _solve_budget(args, spent: int):
 
 
 def _fetch_one_page(session, args, pool, page_num: int, url: str) -> PageOutcome:
-    """Fetch and parse one page. Mirrors playwright_scraper._fetch_one_page.
+    """_fetch_page, with a browser that went away under the page recorded as
+    a failed load rather than raised: exit 5, or 6 with the rows already
+    read, instead of a crash (exit 1). Mirrors the Playwright engine."""
+    try:
+        return _fetch_page(session, args, pool, page_num, url)
+    except Exception as e:  # noqa: BLE001 — only a dead browser is caught
+        if not page_flow.browser_gone(e):
+            raise
+        logger.error("Page %d: the browser closed (%s: %s). Nothing more can "
+                     "be read through it; this page is FAILED.", page_num,
+                     type(e).__name__,
+                     _mask_credentials(str(e)).splitlines()[0][:200] if str(e) else "")
+        return PageOutcome(page_num=page_num, url=url, load_failed=True,
+                           browser_closed=True)
+
+
+def _fetch_page(session, args, pool, page_num: int, url: str) -> PageOutcome:
+    """Fetch and parse one page. Mirrors playwright_scraper._fetch_page.
 
     The retry/rotate/wait policy is page_flow's and finish_run's; what differs
     here is only the driver calls. Kept structurally parallel on purpose —
@@ -784,6 +832,9 @@ def _fetch_one_page(session, args, pool, page_num: int, url: str) -> PageOutcome
                 load_failed = False
                 break
             except Exception as e:  # noqa: BLE001 — pyppeteer raises many types
+                if page_flow.browser_gone(e) or not _connected(session):
+                    raise page_flow.BrowserClosed(
+                        "%s on navigation" % type(e).__name__) from None
                 load_failed = True
                 # pyppeteer surfaces a dead proxy as a page error whose text
                 # carries Chromium's own name for it, exactly as Playwright

@@ -129,6 +129,9 @@ class PageOutcome:
     products: List = field(default_factory=list)
     blocked_by: Optional[str] = None
     load_failed: bool = False
+    # The browser went away under this page (page_flow.browser_gone): a
+    # transport failure, so `load_failed` is set too.
+    browser_closed: bool = False
     # The target's 5xx status when the page ended as a server error after
     # its retries (see page_flow.target_server_error). Not ok: no content.
     server_error: Optional[int] = None
@@ -924,6 +927,25 @@ def _solve_budget(args, spent: int):
 
 
 def _fetch_one_page(session, args, pool, page_num: int, url: str) -> PageOutcome:
+    """_fetch_page, with a browser that went away under the page recorded as
+    a failed load rather than raised. Playwright's TargetClosedError can come
+    out of any page call (goto, content, a wait), and escaping it ended the
+    run as a crash (exit 1) that discarded the pages already read. As a
+    failed load it takes the transport path: exit 5, or 6 with the rows."""
+    try:
+        return _fetch_page(session, args, pool, page_num, url)
+    except Exception as e:  # noqa: BLE001 — only a dead browser is caught
+        if not page_flow.browser_gone(e):
+            raise
+        logger.error("Page %d: the browser closed (%s: %s). Nothing more can "
+                     "be read through it; this page is FAILED.", page_num,
+                     type(e).__name__,
+                     _mask_credentials(str(e)).splitlines()[0][:200] if str(e) else "")
+        return PageOutcome(page_num=page_num, url=url, load_failed=True,
+                           browser_closed=True)
+
+
+def _fetch_page(session, args, pool, page_num: int, url: str) -> PageOutcome:
     """Fetch and parse one page. Retries, rotations and debug dumps live here.
 
     Returns a PageOutcome and never raises for an EXPECTED failure — a
@@ -985,6 +1007,8 @@ def _fetch_one_page(session, args, pool, page_num: int, url: str) -> PageOutcome
                 load_failed = False
                 break
             except (PWTimeout, PWError) as e:
+                if page_flow.browser_gone(e):
+                    raise  # no retry can load a page in a closed browser
                 # A dead or misconfigured proxy raises PWError
                 # (net::ERR_PROXY_CONNECTION_FAILED), not PWTimeout —
                 # catching only the latter lets it escape as a traceback,
@@ -1438,6 +1462,10 @@ def _fetch_pages_concurrently(args, pool, specs, concurrency: int):
                                                   page_num, url)
                         with results_lock:
                             results.append(outcome)
+                        if outcome.browser_closed:
+                            # This worker's browser is gone; the pages it has
+                            # not taken stay for the others (or unattempted).
+                            break
                         if (outcome.ok and not outcome.products
                                 and page_flow.a_page_without_rows_ends_the_run(args.mode)):
                             logger.info("[%s] page %d returned no rows — "
