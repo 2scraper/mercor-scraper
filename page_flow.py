@@ -456,6 +456,7 @@ _BROWSER_GONE_TYPES = ("TargetClosedError", "InvalidSessionIdException")
 _BROWSER_GONE_MARKERS = (
     "Target page, context or browser has been closed",        # Playwright
     "Session closed. Most likely the page has been closed",   # pyppeteer
+    ": Target closed",          # pyppeteer, a call already in flight
     "invalid session id",                                     # Selenium
 )
 

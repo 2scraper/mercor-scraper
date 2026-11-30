@@ -3842,6 +3842,9 @@ def check_a_navigating_page_is_not_a_closed_browser():
               not page_flow.browser_gone(Exception(text)))
     check("browser_gone knows Selenium's dead session",
           page_flow.browser_gone(Exception("invalid session id")))
+    check("browser_gone knows pyppeteer's call in flight on a dead browser",
+          page_flow.browser_gone(Exception(
+              "Protocol error Runtime.callFunctionOn: Target closed.")))
     for name in ("playwright_scraper", "puppeteer_scraper"):
         dead = _browser_gone_error(name)
         if dead is not None:
