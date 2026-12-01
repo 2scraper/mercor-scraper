@@ -438,8 +438,45 @@ def http_error_stop_reason(status: int) -> str:
     return TARGET_SERVER_ERROR if status >= 500 else TARGET_HTTP_ERROR
 
 
+BROWSER_CLOSED = "browser_closed"
+
+
+class BrowserClosed(RuntimeError):
+    """The browser went away under a page read (a closed remote session, a
+    crashed Chromium). An engine raises it where only the connection state,
+    not the driver's exception, says so."""
+
+
+# What each driver raises once the browser behind it is gone, measured
+# 2026-11-27 by killing a local Chromium under each one. Over CDP Playwright
+# still reports is_closed() False and is_connected() True, so the exception
+# is the only sign. A page that is merely navigating raises something else
+# ("page is navigating", "Execution context was destroyed") and is not this.
+_BROWSER_GONE_TYPES = ("TargetClosedError", "InvalidSessionIdException")
+_BROWSER_GONE_MARKERS = (
+    "Target page, context or browser has been closed",        # Playwright
+    "Session closed. Most likely the page has been closed",   # pyppeteer
+    ": Target closed",          # pyppeteer, a call already in flight
+    "invalid session id",                                     # Selenium
+)
+
+
+def browser_gone(exc: BaseException) -> bool:
+    """True when `exc` means the browser itself is gone, not a busy page.
+
+    A dead browser is a transport failure: the page ends `load_failed`, so
+    the run exits 5, or 6 with the rows gathered before it written — not a
+    crash (exit 1) that throws those rows away."""
+    if isinstance(exc, BrowserClosed) or type(exc).__name__ in _BROWSER_GONE_TYPES:
+        return True
+    text = str(exc)
+    return any(m in text for m in _BROWSER_GONE_MARKERS)
+
+
 def failure_stop_reason(outcome) -> str:
     """Why a failed page ended the run, in the same words for every engine."""
+    if getattr(outcome, "browser_closed", False):
+        return BROWSER_CLOSED
     if outcome.load_failed:
         return "page_load_timeout"
     if getattr(outcome, "server_error", None) is not None:

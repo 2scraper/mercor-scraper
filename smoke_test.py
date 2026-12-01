@@ -3595,10 +3595,13 @@ def check_a_target_404_is_exit_4_in_the_scraper_api_client_as_in_the_browser():
                   meta.get(key), pw_meta.get(key))
 
 
-def _drive_engine_over_routes(engine_name, argv, route, job_queue=None):
+def _drive_engine_over_routes(engine_name, argv, route, job_queue=None,
+                              gone=None):
     """The REAL `scrape()` and `_fetch_one_page` of one engine, with only the
     browser primitives stubbed: `route(url)` answers (status, html) for every
-    navigation. `job_queue` stubs the enumeration for `--mode job`.
+    navigation. `job_queue` stubs the enumeration for `--mode job`. `gone`
+    maps a url to the exception every page read raises once the page has
+    navigated there (a browser that died under it).
 
     Returns (exit code, sidecar or None, navigations per url, out prefix),
     or None when the engine's driver library is absent.
@@ -3620,6 +3623,11 @@ def _drive_engine_over_routes(engine_name, argv, route, job_queue=None):
         navs[url] = navs.get(url, 0) + 1
         return route(url)
 
+    def read(page, value):
+        if gone and page.url in gone:
+            raise gone[page.url]
+        return value
+
     class _PWPage:
         def __init__(self):
             self.url, self._html = "about:blank", ""
@@ -3628,13 +3636,13 @@ def _drive_engine_over_routes(engine_name, argv, route, job_queue=None):
             self.url = url
             return types.SimpleNamespace(status=status)
         def content(self):
-            return self._html
+            return read(self, self._html)
         def evaluate(self, *a, **k):
-            return {}
+            return read(self, {})
         def query_selector_all(self, sel):
-            return []
+            return read(self, [])
         def wait_for_timeout(self, ms):
-            pass
+            read(self, None)
         def screenshot(self, **k):
             pass
 
@@ -3661,11 +3669,11 @@ def _drive_engine_over_routes(engine_name, argv, route, job_queue=None):
             self.url = url
             return types.SimpleNamespace(status=status)
         def content(self):
-            return self._html
+            return read(self, self._html)
         def querySelectorAll(self, sel):
-            return []
+            return read(self, [])
         def evaluate(self, *a, **k):
-            return {}
+            return read(self, {})
         def screenshot(self, *a, **k):
             pass
 
@@ -3805,6 +3813,136 @@ def check_a_target_5xx_is_content_not_obtained_in_every_engine():
             name, ["--mode", "job", "--url", _DEAD_JOB, "--retries", "1"],
             lambda url: (404, NOT_FOUND_HTML))
         equal("%s: a target 404 is still exit 4" % name, code, 4)
+
+
+def _browser_gone_error(engine_name):
+    """The exception the engine's driver raises once the browser is gone
+    (measured 2026-11-27 by killing a local Chromium under each driver), or
+    None when the driver library is absent."""
+    try:
+        if engine_name == "playwright_scraper":
+            from playwright._impl._errors import TargetClosedError
+            return TargetClosedError()
+        from pyppeteer.errors import NetworkError
+        return NetworkError("Protocol Error (Runtime.callFunctionOn): Session "
+                            "closed. Most likely the page has been closed.")
+    except ImportError:
+        return None
+
+
+def check_a_navigating_page_is_not_a_closed_browser():
+    """page_flow.browser_gone matches only a browser that is gone: a page
+    that is only navigating stays a quiet retry, as before."""
+    import page_flow
+    for text in ("Page.content: Unable to retrieve content because the page "
+                 "is navigating and changing the content.",
+                 "Execution context was destroyed, most likely because of a "
+                 "navigation.", "net::ERR_CONNECTION_CLOSED"):
+        check("browser_gone leaves %r alone" % text[:40],
+              not page_flow.browser_gone(Exception(text)))
+    check("browser_gone knows Selenium's dead session",
+          page_flow.browser_gone(Exception("invalid session id")))
+    check("browser_gone knows pyppeteer's call in flight on a dead browser",
+          page_flow.browser_gone(Exception(
+              "Protocol error Runtime.callFunctionOn: Target closed.")))
+    for name in ("playwright_scraper", "puppeteer_scraper"):
+        dead = _browser_gone_error(name)
+        if dead is not None:
+            check("%s: browser_gone knows the driver's own error" % name,
+                  page_flow.browser_gone(dead), repr(dead))
+
+
+def check_a_browser_that_closes_mid_run_is_a_transport_failure():
+    """A browser that goes away mid-run (a closed Scraping Browser session, a
+    crashed Chromium) let the driver's exception escape `_fetch_one_page`:
+    exit 1, and the rows of the pages already read were thrown away. It is a
+    transport failure: exit 5 with nothing read, exit 6 with the earlier rows
+    written and the page named as failed."""
+    def drive(*a, **k):
+        try:
+            return _drive_engine_over_routes(*a, **k)
+        except Exception as e:  # noqa: BLE001 — the crash this guards against
+            return "crash (%s)" % type(e).__name__, None, {}, None
+
+    for name in ("playwright_scraper", "puppeteer_scraper"):
+        dead = _browser_gone_error(name)
+        if dead is None or _import_engine(name) is None:
+            skip(name + " closed browser", "driver library not installed")
+            continue
+        code, meta, _, out = drive(
+            name, ["--mode", "job", "--url", _GOOD_JOB, "--retries", "1"],
+            lambda url: (200, DETAIL_HTML), gone={_GOOD_JOB: dead})
+        equal("%s: the browser closing on the only page is exit 5" % name, code, 5)
+        check("%s: ...and nothing is written" % name,
+              out is not None and not os.path.exists(out + ".json"))
+
+        queue = [_GOOD_JOB, _DEAD_JOB]
+        code, meta, navs, out = drive(
+            name, ["--mode", "job", "--pages", "2", "--retries", "3"],
+            lambda url: (200, DETAIL_HTML), job_queue=queue,
+            gone={_DEAD_JOB: dead})
+        equal("%s: the browser closing on page 2 is exit 6" % name, code, 6)
+        meta = meta or {}
+        equal("%s: ...partial" % name, meta.get("status"), "partial")
+        equal("%s: ...why" % name, meta.get("stop_reason"), "browser_closed")
+        equal("%s: ...which page" % name, meta.get("pages_failed"), [2])
+        rows = (json.load(open(out + ".json", encoding="utf-8"))
+                if out and os.path.exists(out + ".json") else [])
+        equal("%s: ...and page 1's row is written" % name, len(rows), 1)
+        equal("%s: ...page 2 was not re-fetched into a dead browser" % name,
+              navs.get(_DEAD_JOB), 1)
+
+
+def check_a_worker_whose_browser_closed_stops_taking_pages():
+    """Under --concurrency, a worker whose browser closed records that page
+    as failed and stops, instead of failing every page left in the queue
+    through the same dead browser."""
+    engine = _import_engine("playwright_scraper")
+    dead = _browser_gone_error("playwright_scraper")
+    if engine is None or dead is None:
+        return
+
+    class Args:
+        delay = 0
+        mode = "job"
+
+    def fetch(session, args, pool, page_num, url):
+        if page_num == 3:
+            raise dead
+        outcome = engine.PageOutcome(page_num=page_num, url=url)
+        outcome.products, outcome.state = [object()], "content"
+        return outcome
+
+    class FakeSession:
+        def __init__(self, *a, **k):
+            self.pool = None
+        def open(self):
+            return self
+        def close(self):
+            pass
+
+    class FakePlaywright:
+        def __enter__(self):
+            return None
+        def __exit__(self, *a):
+            return False
+
+    real = (getattr(engine, "_fetch_page", None), engine._BrowserSession,
+            engine.sync_playwright)
+    engine._fetch_page = fetch
+    engine._BrowserSession = FakeSession
+    engine.sync_playwright = lambda: FakePlaywright()
+    try:
+        with contextlib.redirect_stderr(io.StringIO()):
+            results, unattempted, _ = engine._fetch_pages_concurrently(
+                Args(), None, [(n, "u%d" % n) for n in range(2, 6)], 1)
+    finally:
+        engine._fetch_page, engine._BrowserSession, engine.sync_playwright = real
+    page3 = [o for o in results if o.page_num == 3]
+    check("the page whose browser closed is a failed load",
+          bool(page3) and page3[0].load_failed and not page3[0].ok,
+          repr(page3))
+    equal("the pages after it are left unattempted", unattempted, [4, 5])
 
 
 def check_a_target_5xx_is_content_not_obtained_in_the_scraper_api_client():

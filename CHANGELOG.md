@@ -16,6 +16,26 @@ it from a bill or from a diff.
 - CI only: the offline-checks job runs on `ubuntu-24.04` instead of `ubuntu-latest`, which moved to Ubuntu 26.04, where `actions/setup-python` has no Python 3.9 build. 3.9 stays the supported floor.
 - Docker: the image installs `libatomic1` before Playwright. Recent Playwright releases' Node driver needs it to run `playwright install` at all, and the slim base image does not ship it, so the image build failed.
 
+### Fixed
+
+> **Behaviour change: a browser that closes mid-run is exit 5 or 6, not 1.**
+> With nothing read yet the run exits 5; after earlier pages it writes their
+> rows and exits 6, with stop reason `browser_closed` and the page in
+> `pages_failed`.
+
+- **A browser that closed mid-run crashed the Playwright and pyppeteer
+  engines.** Killing Chromium under a run, or a remote session closing,
+  raised the driver's own error (`TargetClosedError`, or pyppeteer's
+  "Session closed") out of a page read or wait. The run ended as an
+  unhandled crash, exit 1, and the rows of the pages already read were
+  discarded. The page now ends as a failed load and goes through the
+  existing partial-run path. A navigation into the dead browser is not
+  retried, a `--concurrency` worker whose browser closed stops taking
+  pages, and pyppeteer's page reads are bounded at 15 s and check the
+  connection instead of waiting out the 120 s call limit. A page that is
+  only navigating is still retried quietly. The Selenium engine is
+  unchanged: under the same kill it already exited 5.
+
 ## [0.1.2] — 2026-10-16
 
 > **Behaviour change: `--allow-empty` writes an empty file only for a genuine
