@@ -1,12 +1,5 @@
 # Mercor Scraper — AI Talent Jobs and Pay Rates in Python
 
-**Mercor scraper** — an open-source (MIT) Python tool that reads Mercor's job index and individual listings on work.mercor.com plus Mercor's own careers page, and writes job titles, pay rates, work/residence eligibility and company details to JSON or CSV. On 2026-09-18 every route it reads was served in full to a bare datacentre address with no credentials at all, and a re-run on 2026-10-07 from the same address through all three engines was served again. Use it to build a dataset of contract roles and their rates, or compare two runs of the same mode with `diff_runs.py`.
-
-Scrapes [mercor.com](https://mercor.com) — the AI-talent marketplace's job
-index, individual listings, and Mercor's own corporate openings — with
-Playwright, Selenium, Puppeteer, or the 2Captcha **Scraping Browser API**
-over CDP.
-
 [![release](https://img.shields.io/github/v/release/2scraper/mercor-scraper)](https://github.com/2scraper/mercor-scraper/releases)
 [![tests](https://github.com/2scraper/mercor-scraper/actions/workflows/tests.yml/badge.svg)](https://github.com/2scraper/mercor-scraper/actions/workflows/tests.yml)
 [![canary](https://github.com/2scraper/mercor-scraper/actions/workflows/canary.yml/badge.svg)](https://github.com/2scraper/mercor-scraper/actions/workflows/canary.yml)
@@ -15,13 +8,233 @@ over CDP.
 [![engines](https://img.shields.io/badge/engines-playwright%20%7C%20selenium%20%7C%20puppeteer-informational)](#engines)
 [![runs without an account](https://img.shields.io/badge/runs%20without-an%20account-success)](#you-do-not-need-to-buy-anything-for-this-site)
 
+**Mercor scraper** — an open-source (MIT) Python tool that reads Mercor's job index and individual listings on work.mercor.com plus Mercor's own careers page, and writes job titles, pay rates, work/residence eligibility and company details to JSON or CSV. It needs no key, proxy or account: the browser engines were served from a bare datacentre address on 2026-09-18, 2026-10-07 and 2026-12-24. Use it to build a dataset of contract roles and their rates, or compare two runs of the same mode with `diff_runs.py`.
+
+Scrapes [mercor.com](https://mercor.com) — the AI-talent marketplace's job
+index, individual listings, and Mercor's own corporate openings — with
+Playwright, Selenium, Puppeteer, or the 2Captcha **Scraping Browser API**
+over CDP.
+
 ---
+
+## Example output
+
+One listing from `sample_output.json`, read both ways: from the index
+(`--mode listings`) and from its own page (`--mode job`). The two rows join
+on `sku`; the index has the category and slot counters, the page has the
+currency and employment type:
+
+```json
+[
+  {
+    "source": "mercor.com",
+    "scraped_at": "2026-09-18T07:18:26Z",
+    "url": "https://work.mercor.com/jobs/list_AAABoLBL8QQESPRVXb9Aybnn/private-equity-associate-consumer-leisure-france-europe",
+    "sku": "list_AAABoLBL8QQESPRVXb9Aybnn",
+    "title": "Private Equity Associate – Consumer & Leisure (France/Europe)",
+    "listing_type": "standard",
+    "status": "active",
+    "domain": "Finance",
+    "department": null,
+    "team": null,
+    "description": "Mercor is hiring experienced **private equity associates** to build a financial model from a synthetic deal document pack, then peer-review models built by two other contractors on the same transaction.\n\n### What you'll  …",
+    "commitment": "hourly",
+    "employment_type": null,
+    "hours_per_week": null,
+    "rate_min": 100.0,
+    "rate_max": 120.0,
+    "rate_currency": null,
+    "rate_period": "hourly",
+    "compensation": null,
+    "offers_equity": null,
+    "referral_amount": 560.0,
+    "location": "France / Europe (remote)",
+    "work_arrangement": "remote",
+    "eligible_locations": [
+      "FRA",
+      "GBR",
+      "DEU",
+      "NLD",
+      "ESP",
+      "ITA",
+      "BEL",
+      "LUX",
+      "IRL",
+      "CHE"
+    ],
+    "eligible_residence_locations": null,
+    "company_name": "Pearson",
+    "company_brand_visible": true,
+    "company_website": null,
+    "company_description": null,
+    "remaining_slots": 3,
+    "supplied_slots": 0,
+    "available_spots": null,
+    "active_contractors_count": null,
+    "recent_candidates_count": 0,
+    "posted_at": "2026-09-17T16:56:02Z",
+    "created_at": "2026-09-17T16:56:02Z",
+    "apply_url": null,
+    "data_source": "explore",
+    "page": 1,
+    "position": 1
+  },
+  {
+    "source": "mercor.com",
+    "scraped_at": "2026-09-18T07:20:06Z",
+    "url": "https://work.mercor.com/jobs/list_AAABoLBL8QQESPRVXb9Aybnn/private-equity-associate-consumer-leisure-france-europe",
+    "sku": "list_AAABoLBL8QQESPRVXb9Aybnn",
+    "title": "Private Equity Associate – Consumer & Leisure (France/Europe)",
+    "listing_type": "standard",
+    "status": "active",
+    "domain": null,
+    "department": null,
+    "team": null,
+    "description": "Mercor is hiring experienced **private equity associates** to build a financial model from a synthetic deal document pack, then peer-review models built by two other contractors on the same transaction.\n\n### What you'll  …",
+    "commitment": "hourly",
+    "employment_type": "CONTRACTOR",
+    "hours_per_week": null,
+    "rate_min": 100.0,
+    "rate_max": 120.0,
+    "rate_currency": "USD",
+    "rate_period": "hourly",
+    "compensation": null,
+    "offers_equity": null,
+    "referral_amount": 560.0,
+    "location": "France / Europe (remote)",
+    "work_arrangement": "remote",
+    "eligible_locations": [
+      "FRA",
+      "GBR",
+      "DEU",
+      "NLD",
+      "ESP",
+      "ITA",
+      "BEL",
+      "LUX",
+      "IRL",
+      "CHE"
+    ],
+    "eligible_residence_locations": null,
+    "company_name": "Pearson",
+    "company_brand_visible": true,
+    "company_website": null,
+    "company_description": null,
+    "remaining_slots": null,
+    "supplied_slots": null,
+    "available_spots": null,
+    "active_contractors_count": null,
+    "recent_candidates_count": null,
+    "posted_at": null,
+    "created_at": "2026-09-17T16:56:02Z",
+    "apply_url": null,
+    "data_source": "detail",
+    "page": null,
+    "position": null
+  }
+]
+```
+
+Full sample: [sample_output.json](sample_output.json) · 9 rows, 40 columns, collected 2026-09-18 (4 of `--mode listings`, 2 of `--mode job`, 3 of `--mode careers`) from a datacentre address with no credentials. Long descriptions are shortened in the sample.
+
+## Requirements and access
+
+| | |
+|---|---|
+| Runtime | Python 3.9 or newer (CI runs the oldest and newest supported versions); Playwright with its Chromium (primary); Selenium or pyppeteer as alternatives — one engine per virtualenv |
+| Coverage | The public job index on work.mercor.com, individual listing pages, and Mercor's own openings on www.mercor.com/careers. See [Coverage and limitations](#coverage-and-limitations) |
+| Required for the documented scenario | **Nothing.** No key, no proxy, no account, no `.env` |
+| The client | A browser. On 2026-12-24 `curl` and `python-requests` got HTTP 403 on every route from an address where the Playwright engine was served; the engine sets an ordinary Chrome User-Agent itself |
+| Optional: a proxy | `--proxy` / `--proxy-file`: volume across exits for a large `--mode job` run, not access |
+| Optional: 2Captcha Scraping Browser API | `--cdp-endpoint`: a specific exit country, and no local Chromium to install (Playwright and pyppeteer; Selenium cannot authenticate one) |
+| Optional: fingerprint | `--fingerprint`: a consistent device identity |
+| Captcha solving | Not needed in testing: no challenge has ever been rendered to this scraper. The solver stays wired (`--solve-captcha when-blocked`) |
+| Measured | 2026-12-24 at commit `d884df9`, a Hetzner datacentre address, no credentials; all three engines on 2026-10-07; the weekly canary on a GitHub runner. See [Verification](#verification) |
+
+## Quick start
+
+```bash
+git clone https://github.com/2scraper/mercor-scraper
+cd mercor-scraper
+python3 -m venv .venv
+./.venv/bin/pip install -r requirements.txt -r requirements-playwright.txt
+./.venv/bin/playwright install chromium
+
+./.venv/bin/python playwright_scraper.py --mode listings --format both --out mercor
+```
+
+No key, no proxy, no account, no `.env`. The whole index arrives in one
+response, so this is one page load however many listings there are.
+
+It writes three files to the current directory:
+
+* `mercor.json` and `mercor.csv` — one row per listing;
+* `mercor.meta.json` — `status`, `stop_reason`, the mode and the row count.
+
+If the run does not end with exit 0:
+
+* **exit 3, blocked** — Mercor refused the page (HTTP 403) or kept
+  throttling it (429) through the retries. Try later, or from another exit
+  with `--proxy`.
+* **exit 4, zero rows** — the site answered and had nothing: an empty index,
+  a `--domain` that matches no listing, or a job that has been taken down.
+* **exit 5 or 6, not obtained or partial** — 5: the content was never
+  obtained or could not be read (a dead proxy, a timeout, a changed page);
+  6: rows were kept, but something is missing.
+
+The full contract is under [Output](#output). Setup, `.env` and exit codes
+for the whole family:
+[How to run the 2scraper scrapers](https://2captcha.com/h/how-to-run-2scraper-open-source-scrapers).
+
+## Coverage and limitations
+
+- **The index is not guaranteed to be everything.** `/explore` and the
+  sitemap can each hold listings the other lacks; `--mode job` reads both and
+  records the counts in the sidecar.
+- **`--mode listings` and `--mode careers` are one page each**; `--pages`
+  counts jobs, and only in `--mode job`.
+- **Most listings name no company.** Mercor withholds the client's name;
+  `company_brand_visible` says so.
+- **The index states no currency**, so `rate_currency` is null on every
+  `listings` row. `--mode job` fills it where the listing's page publishes
+  one; `one-time` listings do not.
+- **Rates are not all hourly**: read `rate_period` before comparing them.
+- **No ratings or reviews**: Mercor publishes none on the routes read here.
+- **Only what a logged-out visitor sees**: no login, applications or
+  contractor data.
+- **`--concurrency` is Playwright-only.**
+
+See [Traps that look like bugs](#traps-that-look-like-bugs) for the
+measurements behind these.
+
+## Examples
+
+- [Mercor scraper on 2scraper.com](https://2scraper.com/scrapers/mercor-scraper/) — what it collects, requirements and related scrapers on one page.
+- [How to run the 2scraper scrapers: setup, proxies, exit codes and access modes](https://2captcha.com/h/how-to-run-2scraper-open-source-scrapers) — installation, `.env`, `.meta.json` for the whole family.
+<!-- guide link when published -->
+
+Commands for the other modes — job pages, one listing, Mercor's own openings
+— are under [More commands](#more-commands).
+
+## Verification
+
+| Date, commit | Check | Conditions | Result |
+|---|---|---|---|
+| 2026-12-24, `d884df9` | Quick start install | a fresh virtualenv, Python 3.13, `requirements.txt` + `requirements-playwright.txt` (Playwright 1.66.1) | installs; every flag in the Quick start command is in `--help` |
+| 2026-12-24, `d884df9` | Quick start, as written above | headless Playwright, no key, proxy, account or `.env`, one Hetzner datacentre address | **366 rows**, `status: complete`, exit 0; the same 40 columns in the same order as `sample_output.json`; a rate on 366 of 366, a company name on 84 |
+| 2026-12-24, `d884df9` | `--mode job --pages 20` | the same | 366 jobs enumerated, 20 fetched, 20 rows, `complete`, exit 0; USD on all 20 |
+| 2026-12-24 | Plain HTTP clients | the same address, one request per route | 403 on every route for `curl` and `python-requests` |
+| 2026-12-24, `d884df9` | Offline suite | `smoke_test.py` and `.github/ci_checks.py --all`, Playwright installed | passed |
+| 2026-10-07 | All three engines, live | a Hetzner datacentre address, no credentials | listings 305 rows, careers 113, job 3 and then 8 of 306 enumerated; exit 0 |
+| 2026-10-19 to 2026-12-21 | [Canary](https://github.com/2scraper/mercor-scraper/actions/workflows/canary.yml), weekly | a GitHub runner with no secrets | index and careers: passed on all 10 scheduled runs, 359 listings and 95 careers roles on the last. Job pages: rows came back on every run, but the check failed on 3 of 10 (2026-11-02, 12-07, 12-14), because it expects a currency and an employment type on every sampled listing and some publish none |
 
 ## You do not need to buy anything for this site
 
 This is the honest headline, and it is unusual enough in this family to put
-above everything else: **every route this scraper reads was served in full
-to a bare datacentre address with no credentials at all.**
+in a section of its own: **every route this scraper reads was served in full
+to a bare datacentre address with no credentials at all.** What has changed
+since is the client: on 2026-12-24 a browser was still served from the same
+address and plain HTTP clients were not (below).
 
 Measured 2026-09-18 from a Hetzner VPS in Helsinki (AS24940):
 
@@ -37,14 +250,23 @@ engines: `--mode listings` 305 rows, `--mode careers` 113, `--mode job` 3 and
 then 8 (four workers) of 306 enumerated — every one served, exit 0. (The
 catalogue is smaller than three weeks earlier; the access is not different.)
 
-…to `curl`, to `python-requests`, and to a request with an **empty**
-User-Agent. Eighteen candidate bot-challenge markers were counted across
-seven captures — `cf-turnstile`, `challenges.cloudflare.com`, DataDome,
-PerimeterX, Incapsula, Akamai, `errors.edgesuite.net`, AWS WAF, reCAPTCHA
-in both spellings, hCaptcha, `data-sitekey` and the rest — and **every one
-was zero**.
+On 2026-09-18 the same routes also answered `curl`, `python-requests` and a
+request with an **empty** User-Agent. Eighteen candidate markers of
+bot-protection vendors and captcha widgets were counted across seven
+captures, and **every one was zero**.
 
-So this is a working command:
+**Plain HTTP clients are refused now.** Measured 2026-12-24 from the same
+kind of address (Hetzner, Helsinki), all within ten minutes:
+
+| Client | `/explore`, a job page, `/sitemap.xml`, `/careers` |
+|---|---|
+| `curl`, its own User-Agent and an empty one | 403 on all four, a Cloudflare block page |
+| `python-requests` | 403 on all four |
+| Headless Chromium with its default User-Agent (`HeadlessChrome`) | 403 (`/explore` and job pages) |
+| Headless Chromium with an ordinary Chrome User-Agent | 200 (`/explore`) |
+| `playwright_scraper.py`, which sets that User-Agent itself | served: 366 listings, and job pages |
+
+So this is still a working command:
 
 ```bash
 pip install -r requirements.txt -r requirements-playwright.txt
@@ -56,9 +278,7 @@ No key, no proxy, no account. What the paid products actually buy here is
 in [What the 2Captcha products are for](#what-the-2captcha-products-are-for)
 — it is volume and a specific exit country, not access.
 
----
-
-## Quick start
+## More commands
 
 ```bash
 # The marketplace index — the whole of it, in one response
@@ -83,8 +303,6 @@ python3 playwright_scraper.py --mode job \
 Every mode has a correct default URL, so `--url` is optional — Mercor's
 index accepts no query parameters, so there is only one address per route.
 
----
-
 ## Three modes, because the site publishes three different things
 
 | Mode | Route | What it gives you |
@@ -99,8 +317,6 @@ joins them on `sku`. `careers` is a genuinely different population with its
 own UUID id space and **no ids in common**, so `diff_runs.py` refuses to
 compare it against the other two — every row would otherwise read as both
 added and removed.
-
----
 
 ## Traps that look like bugs
 
@@ -160,16 +376,21 @@ much time is asked for: hourly 228, part-time 104, task-based 35, full-time
 
 **`rate_currency` is null on every listings row.** The index publishes no
 currency anywhere, so the column is null rather than a defaulted `"USD"`.
-Detail pages do state one — USD on 40 of 40 sampled — and `--mode job`
-fills it. The careers route publishes USD *and* GBP, so nothing is assumed
+Detail pages usually do state one — USD on 40 of 40 sampled on 2026-09-18
+— and `--mode job` fills it from there. Not on every listing: on 2026-12-24
+both `one-time` listings checked published no salary node, and two more pages
+carried no job markup at all, so `rate_currency` is null there too (and
+`employment_type` with it on the last two). The rate itself is still filled. The careers route publishes USD *and* GBP, so nothing is assumed
 there either.
 
 **The site's own JSON-LD is incomplete — do not use it.** `/explore` ships
 an `ItemList` beside a React Query cache of full records, and the `ItemList`
-is always the smaller view: 326 against 390 on 2026-09-18, 237 against 305 on
-2026-10-07. What it omits is every `evergreen` listing plus a few standard
-ones (55 + 9 then, 60 + 8 now). This scraper reads the cache; a parser
-anchored on the JSON-LD would silently lose about a fifth of the catalogue.
+was the smaller view each time it was measured: 326 against 390 on
+2026-09-18, 237 against 305 on 2026-10-07, 358 against 366 on 2026-12-24. On
+the first two dates it omitted every `evergreen` listing plus a few standard
+ones (55 + 9, then 60 + 8), about a fifth of the catalogue; on the third it
+omitted exactly the eight `one-time` listings. This scraper reads the cache, so the size of that gap does
+not matter to it.
 A response whose cache is EMPTY beside an `ItemList` that lists jobs is
 treated as a parse failure, not an empty index.
 
@@ -183,8 +404,6 @@ figure is `null`, and `compensation` keeps the site's string either way.
 `href="/jobs/list_…"`; the live DOM has `href="/explore?listingId=…"`. It
 costs nothing here (rows come from `__NEXT_DATA__`, not the DOM) but it
 will bite anyone writing a DOM-based selector against a saved capture.
-
----
 
 ## Output
 
@@ -282,8 +501,6 @@ earlier exists there does a blocked or failed `--allow-empty` run write a
 sidecar on its own, with `status: blocked` or `failed`. `diff_runs.py`
 compares an `empty` run like a complete one.
 
----
-
 ## Engines
 
 Playwright is primary. All three agree on exit codes, run status and the
@@ -325,8 +542,6 @@ than intended: same flags, same exit codes, same run status, same rows.
 infrastructure and returns HTML over plain HTTPS. On this site it is the one
 with the least to recommend it, because nothing here needs someone else's
 exit.
-
----
 
 ## What the 2Captcha products are for
 
@@ -401,8 +616,6 @@ Cloudflare's ordinary bot-management script, **not** a challenge. It was
 briefly in this repo's marker set and made a delisted job report exit 3;
 counting it on pages known to be good is what caught that.
 
----
-
 ## Configuration
 
 Credentials live in `.env` next to the scripts, never on a command line — a
@@ -424,8 +637,6 @@ Variables: `TWOCAPTCHA_KEY`, `MERCOR_CDP_ENDPOINT`, `MERCOR_PROXY`,
 If you set it and then type a `--mode` that reads a different route, the
 variable is ignored for that run; a typed `--url` that disagrees with
 `--mode` is still refused.
-
----
 
 ## Comparing two runs
 
@@ -456,8 +667,6 @@ A price difference that comes with a `data_source` difference is reported as
 `source_changed` rather than `changed`: that says something about our two
 snapshots, not about the site.
 
----
-
 ## Testing
 
 ```bash
@@ -477,11 +686,69 @@ README's central claim honest. If Mercor ever puts these routes behind a
 challenge or a key, the badge goes red on the next weekly run and the claim is
 retested without anyone having to remember to.
 
----
+## FAQ
 
-## Guides
+### Does Mercor have a public API?
 
-- [How to run the 2scraper scrapers: setup, proxies, exit codes and access modes](https://2captcha.com/h/how-to-run-2scraper-open-source-scrapers) — installation, `.env`, `.meta.json` for the whole family.
+This repository does not use one. Mercor's job pages are server-rendered
+with their data in the page's own `__NEXT_DATA__` payload, and the parser
+reads that. Mercor also publishes JSON-LD, but its index is incomplete — see
+[Traps that look like bugs](#traps-that-look-like-bugs).
+
+### Is there a Mercor scraper API?
+
+No hosted API: this is a command-line tool you run yourself, and one command
+writes the rows to JSON or CSV with a `.meta.json` file beside them that
+records whether the run completed. To run it on a schedule, put the
+[Quick start](#quick-start) command in cron or a CI job.
+
+### Do I need a key or a proxy?
+
+No. The Quick start returned 366 listings from a Hetzner server with no key,
+proxy or account on 2026-12-24, and the weekly canary reads the index from a
+GitHub runner with no secrets. A proxy helps only to spread a large
+`--mode job` run across several addresses.
+
+### Is it legal to scrape mercor.com?
+
+This is not legal advice. Scraping public pages is permitted in many
+jurisdictions, but Mercor's terms of service, copyright in the job texts and
+data-protection law differ between countries. The tool reads pages Mercor
+serves to any visitor and does not log in; it is not affiliated with Mercor.
+Keep the request rate low, and do not collect personal data without a legal
+basis.
+
+### Why does Mercor block headless browsers or datacenter IPs?
+
+In testing it refused the client, not the address. On 2026-12-24, from one
+datacentre address, `curl`, `python-requests` and headless Chromium with its
+default `HeadlessChrome` User-Agent all got HTTP 403, while the same Chromium
+with an ordinary Chrome User-Agent was served. The Playwright engine sets
+that User-Agent itself, so there is nothing to configure.
+
+### How do I run the Mercor scraper on a server?
+
+Exactly as in the [Quick start](#quick-start): headless is the default, and
+no display, key, proxy or `.env` is needed. On a bare Linux machine, install
+Chromium's system libraries with `playwright install --with-deps chromium`.
+Branch on the exit code and on `status` in the `.meta.json`.
+
+### What fields does the scraper return?
+
+40 columns, the same in all three modes: `sku` (Mercor's listing id),
+`title`, `url`, `domain`, `description`, `commitment`, `employment_type`,
+`rate_min`, `rate_max`, `rate_currency`, `rate_period`, `location`,
+`eligible_locations`, `company_name`, `posted_at` and more. What a route does
+not publish is null, and `data_source` says which route a row came from. See
+[Output](#output).
+
+### How often does it break when mercor.com changes?
+
+A weekly canary reads the index, Mercor's own openings and four job pages
+from a GitHub runner with no secrets. From 2026-10-19 to 2026-12-21 the index
+and careers check passed on all 10 scheduled runs; the job-page check failed
+on three of them over listings that publish no currency or employment type, with the rows
+themselves returned. See [Verification](#verification).
 
 ## Related scrapers
 
