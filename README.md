@@ -8,7 +8,7 @@
 [![engines](https://img.shields.io/badge/engines-playwright%20%7C%20selenium%20%7C%20puppeteer-informational)](#engines)
 [![runs without an account](https://img.shields.io/badge/runs%20without-an%20account-success)](#you-do-not-need-to-buy-anything-for-this-site)
 
-**Mercor scraper** — an open-source (MIT) Python tool that reads Mercor's job index and individual listings on work.mercor.com plus Mercor's own careers page, and writes job titles, pay rates, work/residence eligibility and company details to JSON or CSV. It needs no key, proxy or account: the browser engines were served from a bare datacentre address on 2026-09-18, 2026-10-07 and 2026-12-24. Use it to build a dataset of contract roles and their rates, or compare two runs of the same mode with `diff_runs.py`.
+**Mercor scraper** — an open-source (MIT) Python tool that reads Mercor's job index and individual listings on work.mercor.com plus Mercor's own careers page, and writes job titles, pay rates, work/residence eligibility and company details to JSON or CSV. It needs no key, proxy or account from a bare datacentre address: Playwright engine served on 2026-12-24; all three engines on 2026-10-07. Use it to build a dataset of contract roles and their rates, or compare two runs of the same mode with `diff_runs.py`.
 
 Scrapes [mercor.com](https://mercor.com) — the AI-talent marketplace's job
 index, individual listings, and Mercor's own corporate openings — with
@@ -145,11 +145,12 @@ Full sample: [sample_output.json](sample_output.json) · 9 rows, 40 columns, col
 | Coverage | The public job index on work.mercor.com, individual listing pages, and Mercor's own openings on www.mercor.com/careers. See [Coverage and limitations](#coverage-and-limitations) |
 | Required for the documented scenario | **Nothing.** No key, no proxy, no account, no `.env` |
 | The client | A browser. On 2026-12-24 `curl` and `python-requests` got HTTP 403 on every route from an address where the Playwright engine was served; the engine sets an ordinary Chrome User-Agent itself |
+| Engines, last checked live | Playwright engine served on 2026-12-24; all three engines on 2026-10-07. Selenium and pyppeteer have not been re-checked since 2026-12-24; headless Chromium with its default User-Agent got HTTP 403 that day |
 | Optional: a proxy | `--proxy` / `--proxy-file`: volume across exits for a large `--mode job` run, not access |
 | Optional: 2Captcha Scraping Browser API | `--cdp-endpoint`: a specific exit country, and no local Chromium to install (Playwright and pyppeteer; Selenium cannot authenticate one) |
 | Optional: fingerprint | `--fingerprint`: a consistent device identity |
 | Captcha solving | Not needed in testing: no challenge has ever been rendered to this scraper. The solver stays wired (`--solve-captcha when-blocked`) |
-| Measured | 2026-12-24 at commit `d884df9`, a Hetzner datacentre address, no credentials; all three engines on 2026-10-07; the weekly canary on a GitHub runner. See [Verification](#verification) |
+| Measured | Playwright on 2026-12-24 at commit `d884df9`, a Hetzner datacentre address, no credentials; all three engines on 2026-10-07; the weekly canary on a GitHub runner. See [Verification](#verification) |
 
 ## Quick start
 
@@ -226,7 +227,7 @@ Commands for the other modes — job pages, one listing, Mercor's own openings
 | 2026-12-24 | Plain HTTP clients | the same address, one request per route | 403 on every route for `curl` and `python-requests` |
 | 2026-12-24, `d884df9` | Offline suite | `smoke_test.py` and `.github/ci_checks.py --all`, Playwright installed | passed |
 | 2026-10-07 | All three engines, live | a Hetzner datacentre address, no credentials | listings 305 rows, careers 113, job 3 and then 8 of 306 enumerated; exit 0 |
-| 2026-10-19 to 2026-12-21 | [Canary](https://github.com/2scraper/mercor-scraper/actions/workflows/canary.yml), weekly | a GitHub runner with no secrets | index and careers: passed on all 10 scheduled runs, 359 listings and 95 careers roles on the last. Job pages: rows came back on every run, but the check failed on 3 of 10 (2026-11-02, 12-07, 12-14), because it expects a currency and an employment type on every sampled listing and some publish none |
+| 2026-10-19 to 2026-12-21 | [Canary](https://github.com/2scraper/mercor-scraper/actions/workflows/canary.yml), weekly | a GitHub runner with no secrets | index and careers: passed on all 10 scheduled runs, 359 listings and 95 careers roles on the last. Job pages: rows came back on every run, but the check failed on 3 of 10 (2026-11-02, 12-07, 12-14), because it then required a currency and an employment type on every sampled listing and some publish none |
 
 ## You do not need to buy anything for this site
 
@@ -260,7 +261,7 @@ kind of address (Hetzner, Helsinki), all within ten minutes:
 
 | Client | `/explore`, a job page, `/sitemap.xml`, `/careers` |
 |---|---|
-| `curl`, its own User-Agent and an empty one | 403 on all four, a Cloudflare block page |
+| `curl`, its own User-Agent and an empty one | 403 on all four, a block page |
 | `python-requests` | 403 on all four |
 | Headless Chromium with its default User-Agent (`HeadlessChrome`) | 403 (`/explore` and job pages) |
 | Headless Chromium with an ordinary Chrome User-Agent | 200 (`/explore`) |
@@ -566,53 +567,46 @@ Mercor has **never rendered a challenge** to this scraper. But "no challenge
 rendered" is not "no captcha configured", and on this site the distinction
 has teeth.
 
-**The marketplace host runs invisible reCAPTCHA Enterprise. The corporate
-host runs nothing.** Measured in a live browser on 2026-09-18:
+**The marketplace host loads a captcha in the background. The corporate host
+loads nothing.** Measured in a live browser on 2026-09-18:
 
-| Route | reCAPTCHA |
+| Route | A captcha |
 |---|---|
-| `work.mercor.com/explore` | **yes** — `enterprise.js`, anchor iframe, `size=invisible` |
+| `work.mercor.com/explore` | **yes** — loaded invisibly |
 | `work.mercor.com/jobs/{id}/{slug}` | **yes** — same |
 | `work.mercor.com` 404 pages | **yes** — same |
 | `www.mercor.com/careers` | **none** — zero captcha requests, zero iframes |
 | `www.mercor.com` (home) | **none** |
 
-Sitekey `6LcUUCgsAAAAAD_LMM5QDj1qUwsfKYDbNKa0v5wO`, loaded from
-`https://www.google.com/recaptcha/enterprise/anchor?...&size=invisible`.
 So `--mode careers` runs past no captcha at all, and the other two modes
 run past one that never stops them.
 
 Three things about it matter:
 
-1. **It is invisible to a capture.** The sitekey appears in no served HTML
-   and in none of the eagerly-loaded JS bundles — it arrives in a lazily
-   loaded chunk. Grepping a saved page for the site's own captcha config
-   finds nothing; only a real browser reveals it. A static marker count
-   across seven captures returns zero for every reCAPTCHA spelling.
-2. **It never blocks.** No `bframe` (challenge) iframe was rendered on any
+1. **It is invisible to a capture.** The captcha's site key appears in no
+   served HTML and in none of the eagerly-loaded JS bundles — it arrives in a
+   lazily loaded chunk. Grepping a saved page for the site's own captcha
+   config finds nothing; only a real browser reveals it. A static marker
+   count across seven captures returns zero.
+2. **It never blocks.** No challenge frame was rendered on any
    route, on any run: it scores the session in the background and Mercor
    served every row alongside it (390 on 2026-09-18, 305 on 2026-10-07). So it must never be paid for on a page
    that already has content — which is what `--solve-captcha when-blocked`
    (the default) enforces.
-3. **The variant is inferred, not confirmed.** `size=invisible` with no
-   challenge frame and no `render=explicit` reads as v3, and that is what
-   this repo's detector classifies it as — but a v2-invisible that simply
-   never challenged would look identical from outside. Nothing here depends
-   on the answer, since no solve is ever attempted; it is flagged because
-   a v3 parameter sent for a v2-invisible widget buys a token the
+3. **The variant is inferred, not confirmed.** An invisible captcha that
+   never challenges looks the same from outside whichever variant it is.
+   Nothing here depends on the answer, since no solve is ever attempted; it
+   is flagged because parameters sent for the wrong variant buy a token the
    site rejects, so anyone who *does* start solving here should settle the
    variant against a real challenge first.
 
-This repo **does** implement enterprise reCAPTCHA
-(`RecaptchaV2EnterpriseTaskProxyless`), ordinary reCAPTCHA v2/v3, and
-Cloudflare Turnstile (`TurnstileTaskProxyless`, with the
-`turnstile.render` interception a Managed Challenge requires). It has
-simply never needed any of them here. If Mercor's posture changes, the
-machinery is already in place.
+This repo **does** implement captcha solving through 2Captcha
+(`captcha_solver.py`). It has simply never needed it here. If Mercor's
+posture changes, the machinery is already in place.
 
-One more measured non-finding: Mercor is fronted by Cloudflare, and every
-page — including both 404s — carries `/cdn-cgi/challenge-platform`. That is
-Cloudflare's ordinary bot-management script, **not** a challenge. It was
+One more measured non-finding: every page — including both 404s — carries
+`/cdn-cgi/challenge-platform`. That is the CDN's ordinary bot-management
+script, **not** a challenge. It was
 briefly in this repo's marker set and made a delisted job report exit 3;
 counting it on pages known to be good is what caught that.
 
