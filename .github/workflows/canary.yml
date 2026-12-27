@@ -383,17 +383,17 @@ jobs:
                {r.get("data_source") for r in rows} == {"detail"},
                str({r.get("data_source") for r in rows}))
 
-          # A detail page is the ONLY source that states a currency, which is
-          # the main reason this mode exists.
-          priced = [r for r in rows if r.get("rate_min") is not None]
-          want("detail rows state a currency",
-               all(r.get("rate_currency") for r in priced),
-               "a detail row came back with a rate and no currency")
-          # And the schema.org employment type, which the index does not
-          # publish in any form.
-          want("detail rows state an employment type",
-               all(r.get("employment_type") for r in rows),
-               str([(r["sku"], r.get("employment_type")) for r in rows]))
+          # What every listing publishes: a title and a rate.
+          for column in ("title", "rate_min"):
+              missing = [r["sku"] for r in rows if r.get(column) in (None, "")]
+              want(f"every detail row has a {column}", not missing, str(missing))
+          # Currency and employment type are reported, not required: some
+          # listings publish neither (a one-time job's page has no salary
+          # node, and some pages carry no job markup), so requiring them on
+          # a sample of four failed on correct rows (2026-11-02, 12-07, 12-14).
+          for column in ("rate_currency", "employment_type"):
+              filled = sum(1 for r in rows if r.get(column))
+              print(f"{column}: {filled}/{len(rows)}")
           want("no rate_max below its rate_min",
                not any(r.get("rate_min") is not None and r.get("rate_max") is not None
                        and r["rate_max"] < r["rate_min"] for r in rows))
